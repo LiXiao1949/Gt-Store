@@ -3,10 +3,10 @@
 一个 Material 3 风格的 Android 开源应用商店：聚合 GitHub 与 Codeberg 上「带安装包」的开源项目，在手机里直接浏览、下载、校验签名、安装，并跟踪更新。
 
 <p align="center">
-  <a href="https://github.com/LiXiao1949/gt-store/releases/latest/download/Gt-Store-1.0.0.apk">
+  <a href="https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk">
     <img alt="下载 Gt Store 1.0.0" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Gt%20Store%201.0.0-7C6CFF?style=for-the-badge&logo=android&logoColor=white">
   </a>
-  <a href="https://github.com/LiXiao1949/gt-store/releases">
+  <a href="https://github.com/LiXiao1949/Gt-Store/releases">
     <img alt="Releases" src="https://img.shields.io/badge/%E5%85%A8%E9%83%A8%E7%89%88%E6%9C%AC-Releases-FF6FA5?style=for-the-badge">
   </a>
 </p>
@@ -16,7 +16,7 @@
 **直接点这个链接就能下**（手机浏览器打开，下拉通知栏看进度）：
 
 ```
-https://github.com/LiXiao1949/gt-store/releases/latest/download/Gt-Store-1.0.0.apk
+https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk
 ```
 
 | 项 | 值 |
@@ -26,15 +26,15 @@ https://github.com/LiXiao1949/gt-store/releases/latest/download/Gt-Store-1.0.0.a
 | 版本 | 1.0.0 · versionCode 204 |
 | 包名 | `app.sumi.store` |
 | 系统要求 | Android 6.0 及以上（minSdk 23 / targetSdk 35） |
-| 页面 | [Releases · v1.0.0](https://github.com/LiXiao1949/gt-store/releases/tag/v1.0.0) |
+| 页面 | [Releases · v1.0.0](https://github.com/LiXiao1949/Gt-Store/releases/tag/v1.0.0) |
 
 安装时系统会提示「未知来源应用」，允许一次即可。
 
 **下载慢或者打不开 GitHub 时**，在链接前面套一个加速前缀（任选其一，不一定长期有效）：
 
 ```
-https://ghfast.top/https://github.com/LiXiao1949/gt-store/releases/latest/download/Gt-Store-1.0.0.apk
-https://gh-proxy.com/https://github.com/LiXiao1949/gt-store/releases/latest/download/Gt-Store-1.0.0.apk
+https://ghfast.top/https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk
+https://gh-proxy.com/https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk
 ```
 
 **校验安装包没被改过**：
