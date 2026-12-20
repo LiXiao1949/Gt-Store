@@ -1,0 +1,16 @@
+build/classes/
+build/cc/
+build/dex/
+build/out/
+build/signer/
+build/verify/
+build/*.jar
+build/*.zip
+build/*.keystore
+build/sumi.keystore
+build/classes.jar
+build/sources.txt
+build/patch*.py
+__pycache__/
+*.pyc
+*.apk

@@ -2,53 +2,9 @@
 
 一个 Material 3 风格的 Android 开源应用商店：聚合 GitHub 与 Codeberg 上「带安装包」的开源项目，在手机里直接浏览、下载、校验签名、安装，并跟踪更新。
 
-<p align="center">
-  <a href="https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk">
-    <img alt="下载 Gt Store 1.0.0" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Gt%20Store%201.0.0-7C6CFF?style=for-the-badge&logo=android&logoColor=white">
-  </a>
-  <a href="https://github.com/LiXiao1949/Gt-Store/releases">
-    <img alt="Releases" src="https://img.shields.io/badge/%E5%85%A8%E9%83%A8%E7%89%88%E6%9C%AC-Releases-FF6FA5?style=for-the-badge">
-  </a>
-</p>
-
-## 下载
-
-**直接点这个链接就能下**（手机浏览器打开，下拉通知栏看进度）：
-
-```
-https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk
-```
-
-| 项 | 值 |
-| --- | --- |
-| 文件 | `Gt-Store-1.0.0.apk` |
-| 体积 | 345,217 字节（约 340 KB） |
-| 版本 | 1.0.0 · versionCode 204 |
-| 包名 | `app.sumi.store` |
-| 系统要求 | Android 6.0 及以上（minSdk 23 / targetSdk 35） |
-| 页面 | [Releases · v1.0.0](https://github.com/LiXiao1949/Gt-Store/releases/tag/v1.0.0) |
-
-安装时系统会提示「未知来源应用」，允许一次即可。
-
-**下载慢或者打不开 GitHub 时**，在链接前面套一个加速前缀（任选其一，不一定长期有效）：
-
-```
-https://ghfast.top/https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk
-https://gh-proxy.com/https://github.com/LiXiao1949/Gt-Store/releases/latest/download/Gt-Store-1.0.0.apk
-```
-
-**校验安装包没被改过**：
-
-```bash
-sha256sum Gt-Store-1.0.0.apk
-# 期望：f26073b1b5263b2b84dceab86ba51783df566c11f8888b85cb385b93fe3be27e
-```
-
----
-
-- **版本 1.0.0**（首个正式版）
-- 体积约 340 KB · `minSdk 23`（Android 6.0+）· `targetSdk 35`
-- 包名 `app.sumi.store` · 版本号 204
+- **版本 1.1.0**
+- 体积约 300 KB · `minSdk 23`（Android 6.0+）· `targetSdk 35`
+- 包名 `app.sumi.store` · 版本号 206
 - 无广告、无统计、无账号体系；GitHub Token 只保存在本机
 
 ---
@@ -222,6 +178,18 @@ src/app/sumi/store/          30 个 Java 源文件
 ---
 
 ## 更新日志
+
+### 1.1.0 — 2026-12-20
+
+- 下载默认保存到系统 **Download** 目录
+- **设置 → 下载位置**：可用系统文件选择器自选任意文件夹（授权长期有效），也可一键恢复默认
+- 默认强调色改为 **云蓝**
+- 关于页新增「更新内容」
+- 下载页显示安装包的实际保存位置
+
+### 1.0.1
+
+- 启动图标改用指定版本（5 档密度 + 自适应前景/背景）
 
 ### 1.0.0 — 首个正式版
 
