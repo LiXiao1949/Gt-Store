@@ -18,17 +18,20 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import com.kyant.capsule.ContinuousRoundedRectangle
 import com.kyant.shapes.Capsule
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -88,11 +93,11 @@ private fun ScreenTitle(title: String, sub: String? = null) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp), contentAlignment = Alignment.CenterStart) {
         GlassSurface(shape = Capsule()) {
             Text(
                 text,
-                Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -364,15 +369,36 @@ fun SearchScreen(seed: String?, onOpen: (Repo) -> Unit) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
         ScreenTitle("搜索")
         Column(Modifier.padding(horizontal = 16.dp)) {
-            GlasmioTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "搜索开源应用",
-                trailing = {
+            GlassSurface(modifier = Modifier.fillMaxWidth(), shape = Capsule()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SfIcon("magnifyingglass", "搜索", size = 18.dp,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                "搜索开源应用",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     GlasmioButton(onClick = { runSearch() }) { Text("搜索") }
                 }
-            )
+            }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallButton(
@@ -729,9 +755,8 @@ fun LibraryScreen(onOpen: (Repo) -> Unit) {
 // --------------------------------------------------------------- settings --
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onAbout: () -> Unit) {
     val ctx = LocalContext.current
-    var showAbout by remember { mutableStateOf(false) }
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try {
@@ -843,10 +868,10 @@ fun SettingsScreen() {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 GlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { showAbout = true }
+                    onClick = onAbout
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("Gt Store 2.1.1", style = MaterialTheme.typography.titleMedium,
+                        Text("Gt Store 2.1.2", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
                         Text("界面采用 Glasmio · 更新内容与开源许可",
                             style = MaterialTheme.typography.bodySmall,
@@ -881,35 +906,77 @@ fun SettingsScreen() {
         }
     }
 
-    if (showAbout) {
-        AlertDialog(
-            onDismissRequest = { showAbout = false },
-            icon = {
+}
+
+@Composable
+fun AboutOverlay(onDismiss: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.35f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { }
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Image(
                     painter = painterResource(R.drawable.about_logo),
                     contentDescription = "Gt Store 标志",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(76.dp).clip(CircleShape)
+                    modifier = Modifier.size(88.dp).clip(CircleShape)
                 )
-            },
-            title = { Text("关于 Gt Store") },
-            text = {
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    "Gt Store 2.1.1\n\n" +
-                        "开源应用商店：浏览 GitHub 与 Codeberg 上的开源项目，下载并安装 APK。\n\n" +
-                        "界面与交互采用开源项目 Glasmio（Apache-2.0）\n" +
-                        "https://github.com/NEORUAA/Glasmio\n\n" +
-                        "2.1.1 更新\n" +
-                        "· 全新 iOS 风格界面，基于 Jetpack Compose + Glasmio 重写\n" +
-                        "· 液态玻璃材质：背景模糊、折射、高光\n" +
-                        "· 悬浮胶囊底部导航\n" +
-                        "· 保留下载、安装、收藏、应用库等全部功能\n\n" +
-                        "作者：李晓"
+                    "关于 Gt Store",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = { showAbout = false }) { Text("关闭") }
+                Text(
+                    "2.1.2",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "开源应用商店：浏览 GitHub 与 Codeberg 上的开源项目，下载并安装 APK。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "界面与交互采用开源项目 Glasmio（Apache-2.0）\nhttps://github.com/NEORUAA/Glasmio",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "2.1.2 更新\n" +
+                        "· 卡片改为液态玻璃，左侧显示项目头像\n" +
+                        "· 分类横向滚动，标题改为左侧胶囊\n" +
+                        "· 底部导航使用 Glasmio 原生液态玻璃导航栏\n" +
+                        "· 搜索框、关于面板玻璃胶囊化\n\n" +
+                        "作者：李晓",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                GlasmioButton(onClick = onDismiss) { Text("关闭") }
             }
-        )
+        }
     }
 }

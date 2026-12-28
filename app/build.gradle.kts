@@ -12,8 +12,8 @@ android {
         applicationId = "app.sumi.store"
         minSdk = 31
         targetSdk = 37
-        versionCode = 209
-        versionName = "2.1.1"
+        versionCode = 210
+        versionName = "2.1.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

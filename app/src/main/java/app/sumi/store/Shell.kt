@@ -1,10 +1,7 @@
 package app.sumi.store
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,10 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,15 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -46,7 +35,9 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.glass.GlassSurface
-import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.icons.SfSymbol
+import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
+import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import androidx.compose.foundation.isSystemInDarkTheme
 
 private val tabs = listOf("house", "magnifyingglass", "arrow.down.circle", "square.grid.2x2", "gearshape")
@@ -72,6 +63,7 @@ fun GtApp() {
                 var tab by rememberSaveable { mutableStateOf(0) }
                 var detail by remember { mutableStateOf<Repo?>(null) }
                 var searchSeed by remember { mutableStateOf<String?>(null) }
+                var showAbout by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = detail != null) { detail = null }
 
@@ -92,13 +84,16 @@ fun GtApp() {
                                     1 -> SearchScreen(seed = searchSeed, onOpen = { detail = it })
                                     2 -> DownloadsScreen()
                                     3 -> LibraryScreen(onOpen = { detail = it })
-                                    else -> SettingsScreen()
+                                    else -> SettingsScreen(onAbout = { showAbout = true })
                                 }
                             }
                             BottomDock(
                                 selected = tab,
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             ) { tab = it }
+                            if (showAbout) {
+                                AboutOverlay(onDismiss = { showAbout = false })
+                            }
                         }
                     }
                 }
@@ -145,84 +140,26 @@ fun Wallpaper(dark: Boolean, accent: Color) {
 
 @Composable
 fun BottomDock(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    var dockWidth by remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
-    val tabWidthPx = if (dockWidth > 0) dockWidth / tabs.size else 0
-    val currentSelected by rememberUpdatedState(selected)
-    val currentOnSelect by rememberUpdatedState(onSelect)
-
-    val indicatorX by animateDpAsState(
-        targetValue = with(density) { (tabWidthPx * selected).toDp() },
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 380f),
-        label = "dockIndicator"
+    val keys = listOf("home", "search", "downloads", "library", "settings")
+    val items = listOf(
+        GlasmioTabItem("home", "首页", if (selected == 0) SfSymbol.HouseFilled else SfSymbol.House),
+        GlasmioTabItem("search", "搜索", SfSymbol.Search),
+        GlasmioTabItem("downloads", "下载", if (selected == 2) SfSymbol.DownloadFilled else SfSymbol.Download),
+        GlasmioTabItem("library", "应用库", if (selected == 3) SfSymbol.SquareStackFilled else SfSymbol.SquareStack),
+        GlasmioTabItem("settings", "设置", SfSymbol.Gearshape)
     )
-    val indicatorWidth by animateDpAsState(
-        targetValue = with(density) { tabWidthPx.toDp() },
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 380f),
-        label = "dockIndicatorWidth"
-    )
-
-    GlassSurface(
+    val compact = remember { mutableStateOf(0f) }
+    GlasmioNavigationBar(
+        items = items,
+        selectedKey = keys[selected],
+        onSelected = { key -> onSelect(keys.indexOf(key)) },
+        onExpand = {},
+        compactProgress = compact,
+        compactSize = 64.dp,
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 10.dp)
-            .height(66.dp)
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 8.dp)
             .fillMaxWidth()
-            .onSizeChanged { dockWidth = it.width }
-            .pointerInput(tabWidthPx) {
-                if (tabWidthPx <= 0) return@pointerInput
-                detectHorizontalDragGestures { change, _ ->
-                    val idx = (change.position.x / tabWidthPx).toInt()
-                        .coerceIn(0, tabs.size - 1)
-                    if (idx != currentSelected) currentOnSelect(idx)
-                }
-            },
-        shape = Capsule()
-    ) {
-        // liquid lens that slides between tabs
-        Box(
-            Modifier
-                .offset(x = indicatorX)
-                .width(indicatorWidth)
-                .fillMaxHeight()
-                .padding(5.dp)
-                .clip(Capsule())
-                .background(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                )
-        )
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            tabs.forEachIndexed { index, icon ->
-                val active = index == selected
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .clickable { onSelect(index) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    SfIcon(
-                        systemName = icon,
-                        contentDescription = tabLabels[index],
-                        size = 20.dp,
-                        tint = if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        tabLabels[index],
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
+    )
 }
