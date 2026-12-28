@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
@@ -40,11 +43,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import com.kyant.shapes.Capsule
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -74,13 +88,17 @@ private fun ScreenTitle(title: String, sub: String? = null) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(start = 6.dp, top = 6.dp)
-    )
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+        GlassSurface(shape = Capsule()) {
+            Text(
+                text,
+                Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+    }
 }
 
 @Composable
@@ -119,27 +137,64 @@ private fun CapsuleProgress(fraction: Float, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ cards --
 
+object ImageCache {
+    private val cache = LruCache<String, ImageBitmap>(64)
+    suspend fun load(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        cache.get(url)?.let { return@withContext it }
+        try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000
+            c.readTimeout = 15000
+            c.setRequestProperty("User-Agent", "GtStore/2.1.0")
+            val bmp = c.inputStream.use { BitmapFactory.decodeStream(it) }
+            if (bmp != null) {
+                val ib = bmp.asImageBitmap()
+                cache.put(url, ib)
+                ib
+            } else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+}
+
+@Composable
+fun RemoteAvatar(url: String, name: String, size: Dp = 46.dp) {
+    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNotBlank()) bmp = ImageCache.load(url)
+    }
+    Box(
+        Modifier.size(size).clip(Capsule()).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
+        contentAlignment = Alignment.Center
+    ) {
+        val img = bmp
+        if (img != null) {
+            Image(
+                bitmap = img,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                name.take(1).uppercase(),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
 @Composable
 fun RepoCard(repo: Repo, onClick: () -> Unit) {
-    GlasmioCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    GlassSurface(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Row(
             Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(Capsule())
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    repo.name.take(1).uppercase(),
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            RemoteAvatar(url = repo.avatar, name = repo.name)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -201,11 +256,12 @@ fun HomeScreen(onOpen: (Repo) -> Unit, onSearch: (String?) -> Unit) {
         item {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 GlassSurface(
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = Capsule()
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = Capsule(),
+                    onClick = { onSearch(null) }
                 ) {
                     Row(
-                        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        Modifier.fillMaxSize().padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SfIcon("magnifyingglass", "搜索", size = 18.dp,
@@ -214,36 +270,31 @@ fun HomeScreen(onOpen: (Repo) -> Unit, onSearch: (String?) -> Unit) {
                         Text(
                             "搜索 GitHub / Codeberg 上的应用",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Box(
-                    Modifier.fillMaxWidth().height(50.dp).clip(Capsule())
-                        .clickable { onSearch(null) }
-                )
             }
         }
         item { SectionTitle("分类") }
         item {
-            LazyColumn(Modifier.height(42.dp)) {
-                item {
-                    Row(
-                        Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        categories.forEach { (label, q) ->
-                            Box(
-                                Modifier
-                                    .clip(Capsule())
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                                    .clickable { onSearch(q) }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                            ) {
-                                Text(label, style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
+            Row(
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                categories.forEach { (label, q) ->
+                    GlassSurface(shape = Capsule(), onClick = { onSearch(q) }) {
+                        Text(
+                            label,
+                            Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -795,7 +846,7 @@ fun SettingsScreen() {
                     onClick = { showAbout = true }
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("Gt Store 2.1.0", style = MaterialTheme.typography.titleMedium,
+                        Text("Gt Store 2.1.1", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
                         Text("界面采用 Glasmio · 更新内容与开源许可",
                             style = MaterialTheme.typography.bodySmall,
@@ -807,11 +858,23 @@ fun SettingsScreen() {
         item {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 GlassSurface(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("作者：李晓", style = MaterialTheme.typography.bodyMedium)
-                        Text("反馈 QQ 群：1106205868",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.author_avatar),
+                            contentDescription = "作者头像",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(56.dp).clip(CircleShape)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("作者：李晓", style = MaterialTheme.typography.bodyLarge)
+                            Text("反馈 QQ 群：1106205868",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -821,14 +884,22 @@ fun SettingsScreen() {
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
+            icon = {
+                Image(
+                    painter = painterResource(R.drawable.about_logo),
+                    contentDescription = "Gt Store 标志",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(76.dp).clip(CircleShape)
+                )
+            },
             title = { Text("关于 Gt Store") },
             text = {
                 Text(
-                    "Gt Store 2.1.0\n\n" +
+                    "Gt Store 2.1.1\n\n" +
                         "开源应用商店：浏览 GitHub 与 Codeberg 上的开源项目，下载并安装 APK。\n\n" +
                         "界面与交互采用开源项目 Glasmio（Apache-2.0）\n" +
                         "https://github.com/NEORUAA/Glasmio\n\n" +
-                        "2.1.0 更新\n" +
+                        "2.1.1 更新\n" +
                         "· 全新 iOS 风格界面，基于 Jetpack Compose + Glasmio 重写\n" +
                         "· 液态玻璃材质：背景模糊、折射、高光\n" +
                         "· 悬浮胶囊底部导航\n" +
