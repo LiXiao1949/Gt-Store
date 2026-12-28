@@ -1,0 +1,844 @@
+package app.sumi.store
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.kyant.shapes.Capsule
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioCard
+import io.github.neoruaa.glasmio.ui.GlasmioSwitch
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import kotlinx.coroutines.launch
+
+// ---------------------------------------------------------------- helpers --
+
+@Composable
+private fun ScreenTitle(title: String, sub: String? = null) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(
+            title, style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground
+        )
+        if (sub != null) {
+            Text(
+                sub, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(start = 6.dp, top = 6.dp)
+    )
+}
+
+@Composable
+private fun GlassRow(content: @Composable () -> Unit) {
+    GlassSurface(modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().padding(16.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SmallButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    GlasmioButton(onClick = onClick, modifier = modifier) {
+        Text(text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Rounded progress bar drawn by hand so it matches the capsule look. */
+@Composable
+private fun CapsuleProgress(fraction: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .height(5.dp)
+            .fillMaxWidth()
+            .clip(Capsule())
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .height(5.dp)
+                .clip(Capsule())
+                .background(MaterialTheme.colorScheme.primary)
+        )
+    }
+}
+
+// ------------------------------------------------------------------ cards --
+
+@Composable
+fun RepoCard(repo: Repo, onClick: () -> Unit) {
+    GlasmioCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .clip(Capsule())
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    repo.name.take(1).uppercase(),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    repo.fullName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    repo.description.ifBlank { "开源应用" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    buildString {
+                        append("★ ${repo.stars}")
+                        if (repo.language.isNotBlank()) append(" · ${repo.language}")
+                        append(" · ${if (repo.forge == "github") "GitHub" else "Codeberg"}")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------- home --
+
+private val categories = listOf("工具" to "android tool", "影音" to "android media", "社交" to "android chat",
+    "效率" to "android productivity", "游戏" to "android game", "文件" to "android file manager")
+
+@Composable
+fun HomeScreen(onOpen: (Repo) -> Unit, onSearch: (String?) -> Unit) {
+    val ctx = LocalContext.current
+    var repos by remember { mutableStateOf<List<Repo>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        try {
+            repos = Api.search("github", "android apk", 1)
+        } catch (t: Throwable) {
+            error = t.message ?: "加载失败"
+        }
+        loading = false
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { ScreenTitle("Gt Store", "发现并安装开源应用") }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = Capsule()
+                ) {
+                    Row(
+                        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SfIcon("magnifyingglass", "搜索", size = 18.dp,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "搜索 GitHub / Codeberg 上的应用",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+                Box(
+                    Modifier.fillMaxWidth().height(50.dp).clip(Capsule())
+                        .clickable { onSearch(null) }
+                )
+            }
+        }
+        item { SectionTitle("分类") }
+        item {
+            LazyColumn(Modifier.height(42.dp)) {
+                item {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        categories.forEach { (label, q) ->
+                            Box(
+                                Modifier
+                                    .clip(Capsule())
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                    .clickable { onSearch(q) }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item { SectionTitle("热门开源应用") }
+        if (loading) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
+                    Text("加载中…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else if (error.isNotBlank()) {
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    GlassSurface { Text("加载失败：$error", Modifier.padding(16.dp)) }
+                }
+            }
+        } else {
+            items(repos) { repo ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    RepoCard(repo) { onOpen(repo) }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------- search --
+
+@Composable
+fun SearchScreen(seed: String?, onOpen: (Repo) -> Unit) {
+    var query by rememberSaveable { mutableStateOf(seed ?: "") }
+    var forge by rememberSaveable { mutableStateOf("github") }
+    var results by remember { mutableStateOf<List<Repo>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    fun runSearch() {
+        if (query.isBlank()) return
+        scope.launch {
+            loading = true
+            error = ""
+            try {
+                results = Api.search(forge, query.trim(), 1)
+            } catch (t: Throwable) {
+                error = t.message ?: "搜索失败"
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(seed) {
+        if (!seed.isNullOrBlank()) {
+            query = seed
+            loading = true
+            error = ""
+            try {
+                results = Api.search(forge, seed, 1)
+            } catch (t: Throwable) {
+                error = t.message ?: "搜索失败"
+            }
+            loading = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+        ScreenTitle("搜索")
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            GlasmioTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "搜索开源应用",
+                trailing = {
+                    GlasmioButton(onClick = { runSearch() }) { Text("搜索") }
+                }
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton(
+                    if (forge == "github") "GitHub ✓" else "GitHub"
+                ) { forge = "github"; if (query.isNotBlank()) runSearch() }
+                SmallButton(
+                    if (forge == "codeberg") "Codeberg ✓" else "Codeberg"
+                ) { forge = "codeberg"; if (query.isNotBlank()) runSearch() }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        if (loading) {
+            Text("搜索中…", Modifier.padding(20.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (error.isNotBlank()) {
+            Text("搜索失败：$error", Modifier.padding(20.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (results.isEmpty()) {
+            Text(
+                if (query.isBlank()) "输入关键词开始搜索" else "没有找到结果",
+                Modifier.padding(20.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(results) { repo ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    RepoCard(repo) { onOpen(repo) }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------- detail --
+
+@Composable
+fun DetailScreen(repo: Repo, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var releases by remember { mutableStateOf<List<Release>>(emptyList()) }
+    var readme by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(repo.key) {
+        AppState.addHistory(repo.key)
+        try {
+            releases = Api.releases(repo)
+        } catch (t: Throwable) {
+            error = t.message ?: "加载失败"
+        }
+        readme = Api.readme(repo)
+        loading = false
+    }
+
+    fun openUrl(url: String) {
+        try {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Throwable) {
+        }
+    }
+
+    val link = repo.url.ifBlank {
+        if (repo.forge == "github") "https://github.com/${repo.owner}/${repo.name}"
+        else "https://codeberg.org/${repo.owner}/${repo.name}"
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SmallButton("‹ 返回", onClick = onBack)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    repo.name, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(repo.fullName, style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(repo.description.ifBlank { "暂无简介" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            buildString {
+                                append("★ ${repo.stars}")
+                                if (repo.language.isNotBlank()) append(" · ${repo.language}")
+                                append(" · ${if (repo.forge == "github") "GitHub" else "Codeberg"}")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val fav = AppState.isFavorite(repo.key)
+                            SmallButton(if (fav) "已收藏" else "收藏") {
+                                AppState.toggleFavorite(repo.key)
+                            }
+                            SmallButton("打开仓库") { openUrl(link) }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                SectionTitle("版本与安装包")
+            }
+        }
+        if (loading) {
+            item {
+                Text("加载中…", Modifier.padding(horizontal = 26.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else if (error.isNotBlank()) {
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    GlassSurface { Text("获取版本失败：$error", Modifier.padding(16.dp)) }
+                }
+            }
+        } else if (releases.isEmpty()) {
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    GlassSurface { Text("这个仓库还没有发布版本", Modifier.padding(16.dp)) }
+                }
+            }
+        } else {
+            items(releases) { rel ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                rel.title.ifBlank { rel.tag },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (rel.date.isNotBlank()) {
+                                Text(
+                                    rel.date.take(10),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            val apks = rel.assets.filter { it.name.endsWith(".apk", true) }
+                            if (apks.isEmpty()) {
+                                Text("该版本没有 APK 安装包",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp))
+                            } else {
+                                apks.forEach { asset ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(asset.name,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        SmallButton("下载") {
+                                            Downloads.enqueue(
+                                                ctx,
+                                                "${repo.name} ${rel.tag}",
+                                                asset.name,
+                                                asset.url
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (readme.isNotBlank()) {
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    SectionTitle("README")
+                }
+            }
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            readme.take(6000),
+                            Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// -------------------------------------------------------------- downloads --
+
+@Composable
+fun DownloadsScreen() {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+        ScreenTitle("下载")
+        if (Downloads.tasks.isEmpty()) {
+            Text(
+                "还没有下载任务",
+                Modifier.padding(20.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(Downloads.tasks, key = { it.id }) { task ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text(task.title, style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(task.fileName, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(8.dp))
+                            val frac = if (task.total > 0) task.done.toFloat() / task.total else 0f
+                            CapsuleProgress(frac)
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    when (task.state) {
+                                        Downloads.QUEUED -> "等待中"
+                                        Downloads.RUNNING -> "${(frac * 100).toInt()}%  ${task.done / 1048576}MB / ${task.total / 1048576}MB"
+                                        Downloads.DONE -> "已完成 · ${task.saved}"
+                                        else -> "失败 · ${task.error}"
+                                    },
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                when (task.state) {
+                                    Downloads.RUNNING, Downloads.QUEUED -> {
+                                        SmallButton("取消") { Downloads.cancel(task) }
+                                    }
+                                    Downloads.DONE -> {
+                                        SmallButton("安装") {
+                                            val f = java.io.File(ctx.cacheDir, "apks/${task.fileName}")
+                                            Downloads.install(ctx, f)
+                                        }
+                                    }
+                                    else -> SmallButton("重试") { Downloads.retry(ctx, task) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- library --
+
+@Composable
+fun LibraryScreen(onOpen: (Repo) -> Unit) {
+    val ctx = LocalContext.current
+    val installedApps = remember {
+        try {
+            ctx.packageManager.getInstalledPackages(0)
+                .filter { (it.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0 }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { ScreenTitle("应用库") }
+        if (AppState.favorites.isNotEmpty()) {
+            item { Box(Modifier.padding(horizontal = 16.dp)) { SectionTitle("收藏") } }
+            items(AppState.favorites.toList()) { key ->
+                val repo = Api.repoFromKey(key)
+                if (repo != null) {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        RepoCard(repo) { onOpen(repo) }
+                    }
+                }
+            }
+        }
+        item { Box(Modifier.padding(horizontal = 16.dp)) { SectionTitle("已安装的应用") } }
+        items(installedApps) { info ->
+            val label = try {
+                ctx.packageManager.getApplicationLabel(info.applicationInfo ?: return@items).toString()
+            } catch (_: Throwable) {
+                info.packageName
+            }
+            val version = info.versionName ?: ""
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(40.dp).clip(Capsule())
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label.take(1), fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("$version · ${info.packageName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --------------------------------------------------------------- settings --
+
+@Composable
+fun SettingsScreen() {
+    val ctx = LocalContext.current
+    var showAbout by remember { mutableStateOf(false) }
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            } catch (_: Throwable) {
+            }
+            AppState.saveDownloadTree(uri.toString())
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { ScreenTitle("设置") }
+
+        item { Box(Modifier.padding(horizontal = 22.dp)) { SectionTitle("外观") } }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("深色模式", style = MaterialTheme.typography.bodyLarge)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("跟随系统", "深色", "浅色").forEachIndexed { i, name ->
+                                SmallButton(
+                                    if (AppState.darkMode == i) "$name ✓" else name
+                                ) { AppState.setDark(i) }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("强调色", style = MaterialTheme.typography.bodyLarge)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AppState.accents.forEach { a ->
+                                Box(
+                                    Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(a.color)
+                                        .clickable { AppState.setAccent(a.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Box(Modifier.padding(horizontal = 22.dp)) { SectionTitle("下载") } }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("仅 Wi-Fi 下载", Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge)
+                            GlasmioSwitch(AppState.wifiOnly, { AppState.saveWifiOnly(it) })
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("下载完自动安装", Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge)
+                            GlasmioSwitch(AppState.autoInstall, { AppState.saveAutoInstall(it) })
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "下载位置：" + if (AppState.downloadTree.isBlank()) "Download/GtStore（系统下载目录）"
+                            else "自选文件夹",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallButton("选择文件夹") { treePicker.launch(null) }
+                            SmallButton("恢复默认") { AppState.saveDownloadTree("") }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Box(Modifier.padding(horizontal = 22.dp)) { SectionTitle("GitHub") } }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("访问令牌（可选，提高 API 限额）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        GlasmioTextField(
+                            value = AppState.token,
+                            onValueChange = { AppState.saveToken(it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = "ghp_..."
+                        )
+                    }
+                }
+            }
+        }
+
+        item { Box(Modifier.padding(horizontal = 22.dp)) { SectionTitle("关于") } }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { showAbout = true }
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Gt Store 2.1.0", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("界面采用 Glasmio · 更新内容与开源许可",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("作者：李晓", style = MaterialTheme.typography.bodyMedium)
+                        Text("反馈 QQ 群：1106205868",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAbout) {
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            title = { Text("关于 Gt Store") },
+            text = {
+                Text(
+                    "Gt Store 2.1.0\n\n" +
+                        "开源应用商店：浏览 GitHub 与 Codeberg 上的开源项目，下载并安装 APK。\n\n" +
+                        "界面与交互采用开源项目 Glasmio（Apache-2.0）\n" +
+                        "https://github.com/NEORUAA/Glasmio\n\n" +
+                        "2.1.0 更新\n" +
+                        "· 全新 iOS 风格界面，基于 Jetpack Compose + Glasmio 重写\n" +
+                        "· 液态玻璃材质：背景模糊、折射、高光\n" +
+                        "· 悬浮胶囊底部导航\n" +
+                        "· 保留下载、安装、收藏、应用库等全部功能\n\n" +
+                        "作者：李晓"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showAbout = false }) { Text("关闭") }
+            }
+        )
+    }
+}
