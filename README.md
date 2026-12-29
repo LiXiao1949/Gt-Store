@@ -6,31 +6,32 @@
 
 ## 功能
 
-- **首页**：热门开源应用推荐、分类快捷入口、发现 GitHub 上的 Android 开源项目
-- **搜索**：同时支持 GitHub 与 Codeberg（Gitea API），按主题、名称检索
-- **详情**：仓库信息、版本列表、README 预览、APK 资产列表、一键下载
-- **下载**：后台下载与进度显示、失败重试/取消、下载完自动安装（PackageInstaller）
-- **应用库**：收藏、历史（内部记录）、已安装应用列表
+- **首页**：热门开源应用推荐（玻璃卡片 + 真实项目头像 + 星标/语言）、分类快捷入口（横向滚动玻璃胶囊）、玻璃胶囊搜索框
+- **搜索**：同时支持 GitHub 与 Codeberg（Gitea API），玻璃胶囊搜索框，可随时切换平台
+- **详情**：仓库信息、版本列表、README 预览、收藏 / 打开仓库；发布文件列表（APK 与任意附件）；长文件名中间截断，可「展开 / 收起」查看完整名称与大小
+- **下载**：后台下载与实时进度、取消 / 重试、下载完自动安装（仅 APK，PackageInstaller）；按扩展名设置 MIME；非 APK 文件不会触发安装
+- **应用库**：收藏的仓库（项目头像）、已安装应用（真实应用图标、版本、包名）
 - **设置**：
   - 深色模式：跟随系统 / 深色 / 浅色
   - 强调色：云蓝（默认）/ 星紫 / 樱粉 / 暖橙 / 青绿 / 湖青
+  - 仅 Wi-Fi 下载、下载完自动安装、**下载非 APK 文件**（默认开启）
   - 下载位置：默认系统 `Download/GtStore`，可通过系统文件选择器自选文件夹（SAF 持久授权）
-  - 仅 Wi-Fi 下载、下载完自动安装
   - GitHub 访问令牌（可选，提高 API 限额）
-  - 关于 / 更新内容 / 开源许可
+  - 关于：玻璃覆盖面板（圆形 Logo、更新内容、Glasmio 致谢）
 
 ## 界面
 
 - 整体 iOS 风格，基于 Glasmio 的 `GlasmioTheme`、`GlasmioBackdropHost`、`GlassSurface`、`GlasmioCard`、`GlasmioButton`、`GlasmioTextField`、`GlasmioSwitch` 与 SF Symbols 图标
-- 液态玻璃背景宿主 + 彩色渐变壁纸，玻璃面板真实采样背景（模糊、折射、高光）
-- 悬浮胶囊底部导航（5 项：首页 / 搜索 / 下载 / 应用库 / 设置），选中项为大胶囊高亮
+- 液态玻璃背景宿主 + 随主题变化的彩色渐变壁纸，玻璃面板真实采样背景（模糊、折射、高光）
+- 底部导航使用 **Glasmio 原生 `GlasmioNavigationBar`**（液态玻璃胶囊 + 透镜切换动画），5 个标签：首页 / 搜索 / 下载 / 应用库 / 设置
+- 分类标签、分节标题、搜索框、关于面板均为玻璃胶囊；长文件名中间截断可展开
 
 ## 构建
 
 环境：JDK 21、Android SDK Platform 37.1、Build-Tools 37.0.0、Gradle 9.6。
 
 ```bash
-./gradlew :app:assembleRelease     # 或使用本地 Gradle 9.6
+gradle :app:assembleRelease     # Gradle 9.6 + JDK 21 + Android SDK 37.1 + Build-Tools 37.0.0
 ```
 
 主要版本：
