@@ -120,6 +120,12 @@ private fun SmallButton(text: String, modifier: Modifier = Modifier, onClick: ()
     }
 }
 
+private fun formatSize(bytes: Long): String = when {
+    bytes >= 1_048_576L -> String.format("%.1f MB", bytes / 1048576.0)
+    bytes >= 1024L -> String.format("%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
+}
+
 /** Rounded progress bar drawn by hand so it matches the capsule look. */
 @Composable
 private fun CapsuleProgress(fraction: Float, modifier: Modifier = Modifier) {
@@ -559,24 +565,52 @@ fun DetailScreen(repo: Repo, onBack: () -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            val apks = rel.assets.filter { it.name.endsWith(".apk", true) }
-                            if (apks.isEmpty()) {
-                                Text("该版本没有 APK 安装包",
+                            val files = rel.assets.filter {
+                                AppState.downloadNonApk || it.name.endsWith(".apk", true)
+                            }
+                            if (files.isEmpty()) {
+                                Text(
+                                    if (AppState.downloadNonApk) "该版本没有可下载文件"
+                                    else "该版本没有 APK 安装包（可在设置里开启「下载非 APK 文件」）",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 6.dp))
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
                             } else {
-                                apks.forEach { asset ->
+                                files.forEach { asset ->
+                                    var expanded by remember(asset.url) { mutableStateOf(false) }
                                     Row(
                                         Modifier.fillMaxWidth().padding(top = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(asset.name,
+                                            Text(
+                                                asset.name,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                maxLines = if (expanded) Int.MAX_VALUE else 1,
+                                                softWrap = expanded,
+                                                overflow = if (expanded) TextOverflow.Clip
+                                                else TextOverflow.MiddleEllipsis
+                                            )
+                                            if (asset.size > 0) {
+                                                Text(
+                                                    formatSize(asset.size),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            if (expanded) "收起" else "展开",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .clip(Capsule())
+                                                .clickable { expanded = !expanded }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
                                         SmallButton("下载") {
                                             Downloads.enqueue(
                                                 ctx,
@@ -668,9 +702,11 @@ fun DownloadsScreen() {
                                         SmallButton("取消") { Downloads.cancel(task) }
                                     }
                                     Downloads.DONE -> {
-                                        SmallButton("安装") {
-                                            val f = java.io.File(ctx.cacheDir, "apks/${task.fileName}")
-                                            Downloads.install(ctx, f)
+                                        if (task.fileName.endsWith(".apk", true)) {
+                                            SmallButton("安装") {
+                                                val f = java.io.File(ctx.cacheDir, "apks/${task.fileName}")
+                                                Downloads.install(ctx, f)
+                                            }
                                         }
                                     }
                                     else -> SmallButton("重试") { Downloads.retry(ctx, task) }
@@ -680,6 +716,45 @@ fun DownloadsScreen() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AppIcon(pkg: String, label: String, size: Dp) {
+    val ctx = LocalContext.current
+    val icon = remember(pkg) {
+        try {
+            val d = ctx.packageManager.getApplicationIcon(pkg)
+            val w = d.intrinsicWidth.coerceAtLeast(1)
+            val h = d.intrinsicHeight.coerceAtLeast(1)
+            val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(b)
+            d.setBounds(0, 0, w, h)
+            d.draw(canvas)
+            b.asImageBitmap()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+    Box(
+        Modifier.size(size).clip(ContinuousRoundedRectangle(11.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        val img = icon
+        if (img != null) {
+            Image(
+                bitmap = img,
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                label.take(1).uppercase(),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -728,14 +803,7 @@ fun LibraryScreen(onOpen: (Repo) -> Unit) {
                         Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            Modifier.size(40.dp).clip(Capsule())
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label.take(1), fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary)
-                        }
+                        AppIcon(pkg = info.packageName, label = label, size = 40.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(label, style = MaterialTheme.typography.bodyLarge,
@@ -826,6 +894,17 @@ fun SettingsScreen(onAbout: () -> Unit) {
                                 style = MaterialTheme.typography.bodyLarge)
                             GlasmioSwitch(AppState.autoInstall, { AppState.saveAutoInstall(it) })
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("下载非 APK 文件",
+                                    style = MaterialTheme.typography.bodyLarge)
+                                Text("开启后可以下载版本里的所有文件（不限 APK）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            GlasmioSwitch(AppState.downloadNonApk, { AppState.saveDownloadNonApk(it) })
+                        }
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "下载位置：" + if (AppState.downloadTree.isBlank()) "Download/GtStore（系统下载目录）"
@@ -871,7 +950,7 @@ fun SettingsScreen(onAbout: () -> Unit) {
                     onClick = onAbout
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("Gt Store 2.1.2", style = MaterialTheme.typography.titleMedium,
+                        Text("Gt Store 2.1.3", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
                         Text("界面采用 Glasmio · 更新内容与开源许可",
                             style = MaterialTheme.typography.bodySmall,
@@ -947,7 +1026,7 @@ fun AboutOverlay(onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "2.1.2",
+                    "2.1.3",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -965,11 +1044,16 @@ fun AboutOverlay(onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "2.1.2 更新\n" +
-                        "· 卡片改为液态玻璃，左侧显示项目头像\n" +
-                        "· 分类横向滚动，标题改为左侧胶囊\n" +
-                        "· 底部导航使用 Glasmio 原生液态玻璃导航栏\n" +
-                        "· 搜索框、关于面板玻璃胶囊化\n\n" +
+                    "2.1.3 更新\n" +
+                        "· 应用库里的已安装应用显示真实应用图标\n" +
+                        "· 设置新增「下载非 APK 文件」，默认开启\n" +
+                        "· 详情页可下载版本里的全部文件（不限 APK）\n" +
+                        "· 长文件名默认中间截断，可展开 / 收起查看全名\n\n" +
+                        "2.1.2\n" +
+                        "· 分节标题左对齐胶囊、Glasmio 原生玻璃导航栏\n" +
+                        "· 搜索页玻璃胶囊搜索框、关于面板玻璃化\n\n" +
+                        "2.1.1\n" +
+                        "· 玻璃卡片 + 项目头像、分类横向胶囊、圆形 Logo / 头像\n\n" +
                         "作者：李晓",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

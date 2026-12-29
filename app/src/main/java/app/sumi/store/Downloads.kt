@@ -129,7 +129,7 @@ object Downloads {
             }
             val saved = savePublic(ctx, out, task.fileName)
             update(id) { it.copy(state = DONE, saved = saved, done = out.length(), total = out.length()) }
-            if (AppState.autoInstall) install(ctx, out)
+            if (AppState.autoInstall && task.fileName.endsWith(".apk", true)) install(ctx, out)
         } catch (e: Throwable) {
             update(id) { it.copy(state = FAILED, error = e.message ?: "下载失败") }
         }
@@ -141,8 +141,7 @@ object Downloads {
             val tree = AppState.downloadTree
             if (tree.isNotBlank()) {
                 val doc = DocumentsContract.createDocument(
-                    ctx.contentResolver, Uri.parse(tree),
-                    "application/vnd.android.package-archive", name
+                    ctx.contentResolver, Uri.parse(tree), mimeOf(name), name
                 ) ?: return "缓存/${file.absolutePath}"
                 ctx.contentResolver.openOutputStream(doc)?.use { out ->
                     file.inputStream().use { it.copyTo(out) }
@@ -152,7 +151,7 @@ object Downloads {
             val resolver = ctx.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
-                put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                put(MediaStore.Downloads.MIME_TYPE, mimeOf(name))
                 put(MediaStore.Downloads.RELATIVE_PATH, "Download/GtStore")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
@@ -170,6 +169,22 @@ object Downloads {
         } catch (e: Throwable) {
             return "缓存/${file.absolutePath}"
         }
+    }
+
+    fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+        "apk" -> "application/vnd.android.package-archive"
+        "zip" -> "application/zip"
+        "7z" -> "application/x-7z-compressed"
+        "rar" -> "application/vnd.rar"
+        "gz", "tgz" -> "application/gzip"
+        "txt", "md" -> "text/plain"
+        "json" -> "application/json"
+        "pdf" -> "application/pdf"
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "mp3" -> "audio/mpeg"
+        "mp4" -> "video/mp4"
+        else -> "application/octet-stream"
     }
 
     fun install(ctx: Context, file: File) {

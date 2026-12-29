@@ -26,6 +26,7 @@ object AppState {
     var token by mutableStateOf("")
     var wifiOnly by mutableStateOf(false)
     var autoInstall by mutableStateOf(true)
+    var downloadNonApk by mutableStateOf(true)
     var downloadTree by mutableStateOf("")
     val favorites = mutableStateListOf<String>()
     val history = mutableStateListOf<String>()
@@ -51,6 +52,7 @@ object AppState {
         token = sp.getString("token", "") ?: ""
         wifiOnly = sp.getBoolean("wifi_only", false)
         autoInstall = sp.getBoolean("auto_install", true)
+        downloadNonApk = sp.getBoolean("download_non_apk", true)
         downloadTree = sp.getString("download_tree", "") ?: ""
         favorites.clear(); favorites.addAll(readArray("fav"))
         history.clear(); history.addAll(readArray("history"))
@@ -89,6 +91,7 @@ object AppState {
     fun saveToken(v: String) { token = v; sp.edit().putString("token", v).apply() }
     fun saveWifiOnly(v: Boolean) { wifiOnly = v; sp.edit().putBoolean("wifi_only", v).apply() }
     fun saveAutoInstall(v: Boolean) { autoInstall = v; sp.edit().putBoolean("auto_install", v).apply() }
+    fun saveDownloadNonApk(v: Boolean) { downloadNonApk = v; sp.edit().putBoolean("download_non_apk", v).apply() }
     fun saveDownloadTree(v: String) { downloadTree = v; sp.edit().putString("download_tree", v).apply() }
 
     fun isFavorite(key: String) = favorites.contains(key)
